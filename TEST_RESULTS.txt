@@ -1,0 +1,43 @@
+FINAL ASSEMBLY EDITION - VERIFICATION, 17 NOVEMBER 2026
+
+BUILD
+NASM 2.16.03 assembled BITS 16 / CPU 8086 source into 290 bytes.
+93 source instruction mappings. Runtime verifies embedded bytes against binary
+and checks source/binary hashes against the build manifest.
+
+ASSEMBLY TESTS (Node.js 20.18.0)
+All 6 groups passed:
+- Candidate counts 0..100, draft vote rejection, minimum start count.
+- All 4096 four-candidate count distributions (0..7 each).
+- All 100 candidate positions, ties, index 99, invalid index and closure.
+- 65535 capacity and overflow rejection with no memory change.
+- Empty election has no winner; reset clears state.
+- Actual increment writes and comparison/HLT instruction traces.
+
+INDEPENDENT CPU VERIFICATION
+256 cases matched the Unicorn x86 engine running the same binary in 16-bit
+mode. Compared all saved memory, 8 general registers, CF/PF/ZF/SF/OF and
+executed instruction addresses. Undefined AF after XOR was not compared.
+Unicorn is a build-time verification tool, not a project dependency.
+
+INTEGRATION TESTS (Node.js 20.18.0)
+Passed: login, registration, role restrictions, image data upload, six dynamic
+candidates, start, candidate locking, concurrent duplicate-vote prevention,
+assembly leader, restart persistence, assembly tie flags, close, final voter
+result visibility, new election/reset and old-format database migration by
+replaying historical ballots through assembly. Tests use a temporary database.
+
+INTERFACE STATE CHECKS (jsdom)
+Six admin/voter dashboard states passed, including success, final winner,
+tie and empty election. No assembly code/trace panel is rendered.
+Original frontend/index.html and frontend/style.css match the previous
+Node20 edition byte for byte. app.js now formats assembly winner outputs.
+The simulated DOM checks do not constitute a rendered browser visual review.
+
+LIMITATIONS
+Windows START.bat was reviewed and saved with CRLF but was not executed on
+Windows here. Browser visual rendering was not verified in this environment.
+The core executes through a software 8086 instruction-subset emulator; it is
+not native execution on physical 8086 hardware or a full DOS emulation.
+The GUI, authentication and persistence are supporting HTML/CSS/JavaScript
+and SQLite, while vote arithmetic and winner decisions execute in assembly.

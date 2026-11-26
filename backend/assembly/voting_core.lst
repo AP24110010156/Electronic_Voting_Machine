@@ -1,0 +1,130 @@
+     1                                  ; Electronic Voting Machine Simulator - executable 8086 voting core.
+     2                                  ; NASM syntax. CS=DS=0. Executes in backend/cpu8086.js, not DOS.
+     3                                  ; AX command: 0 reset (BX=candidate count 0..100), 1 vote (BX=index),
+     4                                  ; 2 tally, 3 close, 4 start. HLT yields to the emulator host.
+     5                                  ; AX return: 0 success, 1 invalid input, 2 wrong election phase,
+     6                                  ; 3 counter full. STATUS: 0 draft, 1 open, 2 closed.
+     7                                  ; Votes, totals, phase, maximum, ties and winner flags are assembly outputs.
+     8                                  BITS 16
+     9                                  CPU 8086
+    10                                  ORG 0
+    11                                  VOTES equ 0x1000
+    12                                  TOTAL equ 0x10C8
+    13                                  STATUS equ 0x10CA
+    14                                  MAXIMUM equ 0x10CC
+    15                                  WINNER equ 0x10CE
+    16                                  TIES equ 0x10D0
+    17                                  COUNT equ 0x10D2
+    18                                  WIN_FLAGS equ 0x1200
+    19                                  entry:
+    20 00000000 83F800                      cmp ax, 0
+    21 00000003 7422                        je reset
+    22 00000005 83F801                      cmp ax, 1
+    23 00000008 7455                        je vote
+    24 0000000A 83F802                      cmp ax, 2
+    25 0000000D 7416                        je tally_jump
+    26 0000000F 83F803                      cmp ax, 3
+    27 00000012 746B                        je close
+    28 00000014 83F804                      cmp ax, 4
+    29 00000017 742F                        je start
+    30                                  invalid:
+    31 00000019 B80100                      mov ax, 1
+    32 0000001C F4                          hlt
+    33                                  wrong_phase:
+    34 0000001D B80200                      mov ax, 2
+    35 00000020 F4                          hlt
+    36                                  full:
+    37 00000021 B80300                      mov ax, 3
+    38 00000024 F4                          hlt
+    39                                  tally_jump:
+    40 00000025 EB67                        jmp tally
+    41                                  reset:
+    42 00000027 83FB64                      cmp bx, 100
+    43 0000002A 77ED                        ja invalid
+    44 0000002C BE0010                      mov si, VOTES
+    45 0000002F B96401                      mov cx, 356
+    46                                  .clear:
+    47 00000032 C7040000                    mov word [si], 0
+    48 00000036 83C602                      add si, 2
+    49 00000039 E2F7                        loop .clear
+    50 0000003B 891ED210                    mov [COUNT], bx
+    51 0000003F C706CE10FFFF                mov word [WINNER], 0xFFFF
+    52 00000045 31C0                        xor ax, ax
+    53 00000047 F4                          hlt
+    54                                  start:
+    55 00000048 833ECA1000                  cmp word [STATUS], 0
+    56 0000004D 75CE                        jne wrong_phase
+    57 0000004F 833ED21002                  cmp word [COUNT], 2
+    58 00000054 72C3                        jb invalid
+    59 00000056 C706CA100100                mov word [STATUS], 1
+    60 0000005C 31C0                        xor ax, ax
+    61 0000005E F4                          hlt
+    62                                  vote:
+    63 0000005F 833ECA1001                  cmp word [STATUS], 1
+    64 00000064 75B7                        jne wrong_phase
+    65 00000066 3B1ED210                    cmp bx, [COUNT]
+    66 0000006A 73AD                        jae invalid
+    67 0000006C 833EC810FF                  cmp word [TOTAL], 0xFFFF
+    68 00000071 74AE                        je full
+    69 00000073 01DB                        add bx, bx
+    70 00000075 FF870010                    inc word [VOTES + bx]
+    71 00000079 FF06C810                    inc word [TOTAL]
+    72 0000007D EB0F                        jmp tally
+    73                                  close:
+    74 0000007F 833ECA1001                  cmp word [STATUS], 1
+    75 00000084 7597                        jne wrong_phase
+    76 00000086 C706CA100200                mov word [STATUS], 2
+    77 0000008C EB00                        jmp tally
+    78                                  tally:
+    79 0000008E C706C8100000                mov word [TOTAL], 0
+    80 00000094 C706CC100000                mov word [MAXIMUM], 0
+    81 0000009A C706CE10FFFF                mov word [WINNER], 0xFFFF
+    82 000000A0 C706D0100000                mov word [TIES], 0
+    83 000000A6 BE0012                      mov si, WIN_FLAGS
+    84 000000A9 B96400                      mov cx, 100
+    85                                  .clear_flags:
+    86 000000AC C7040000                    mov word [si], 0
+    87 000000B0 83C602                      add si, 2
+    88 000000B3 E2F7                        loop .clear_flags
+    89 000000B5 8B0ED210                    mov cx, [COUNT]
+    90 000000B9 83F900                      cmp cx, 0
+    91 000000BC 7461                        je .done
+    92 000000BE BE0010                      mov si, VOTES
+    93 000000C1 31DB                        xor bx, bx
+    94                                  .next:
+    95 000000C3 8B14                        mov dx, [si]
+    96 000000C5 0116C810                    add [TOTAL], dx
+    97 000000C9 3B16CC10                    cmp dx, [MAXIMUM]
+    98 000000CD 7708                        ja .new_max
+    99 000000CF 7214                        jb .continue
+   100 000000D1 FF06D010                    inc word [TIES]
+   101 000000D5 EB0E                        jmp .continue
+   102                                  .new_max:
+   103 000000D7 8916CC10                    mov [MAXIMUM], dx
+   104 000000DB 891ECE10                    mov [WINNER], bx
+   105 000000DF C706D0100100                mov word [TIES], 1
+   106                                  .continue:
+   107 000000E5 83C602                      add si, 2
+   108 000000E8 43                          inc bx
+   109 000000E9 E2D8                        loop .next
+   110 000000EB 833EC81000                  cmp word [TOTAL], 0
+   111 000000F0 750E                        jne .mark_winners
+   112 000000F2 C706CE10FFFF                mov word [WINNER], 0xFFFF
+   113 000000F8 C706D0100000                mov word [TIES], 0
+   114 000000FE EB1F                        jmp .done
+   115                                  .mark_winners:
+   116 00000100 8B0ED210                    mov cx, [COUNT]
+   117 00000104 BE0010                      mov si, VOTES
+   118 00000107 31DB                        xor bx, bx
+   119                                  .mark_next:
+   120 00000109 8B14                        mov dx, [si]
+   121 0000010B 3B16CC10                    cmp dx, [MAXIMUM]
+   122 0000010F 7506                        jne .mark_continue
+   123 00000111 C78700120100                mov word [WIN_FLAGS + bx], 1
+   124                                  .mark_continue:
+   125 00000117 83C602                      add si, 2
+   126 0000011A 83C302                      add bx, 2
+   127 0000011D E2EA                        loop .mark_next
+   128                                  .done:
+   129 0000011F 31C0                        xor ax, ax
+   130 00000121 F4                          hlt
